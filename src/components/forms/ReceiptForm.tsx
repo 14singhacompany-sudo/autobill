@@ -31,6 +31,7 @@ import Link from "next/link";
 import { useProductStore, type Product } from "@/stores/productStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useToast } from "@/hooks/use-toast";
+import { SALES_CHANNEL_OPTIONS } from "@/lib/sales-channel";
 import type { ExtractedItem, Customer } from "@/types/database";
 
 interface DocumentItem extends ExtractedItem {
@@ -190,14 +191,7 @@ export function ReceiptForm({
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
   const [productSearch, setProductSearch] = useState("");
 
-  const salesChannelOptions = [
-    { value: "shopee", label: "Shopee", color: "bg-orange-500" },
-    { value: "lazada", label: "Lazada", color: "bg-purple-600" },
-    { value: "facebook", label: "Facebook", color: "bg-blue-500" },
-    { value: "tiktok", label: "TikTok", color: "bg-black" },
-    { value: "line", label: "Line", color: "bg-green-500" },
-    { value: "other", label: "อื่นๆ", color: "bg-gray-400" },
-  ];
+  const salesChannelOptions = SALES_CHANNEL_OPTIONS;
 
   const paymentMethodOptions = [
     { value: "cash", label: "เงินสด" },

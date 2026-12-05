@@ -45,6 +45,7 @@ import { formatCurrency } from "@/lib/utils";
 import type { ExtractedItem, Customer } from "@/types/database";
 import { applyShopeeOrderToInvoiceForm } from "@/lib/invoice-draft";
 import { calculateInvoiceTotals } from "@/lib/invoice-totals";
+import { SALES_CHANNEL_OPTIONS } from "@/lib/sales-channel";
 import { parseShopeeOrderText, type ShopeeOrderImport } from "@/lib/shopee-import";
 
 interface DocumentItem extends ExtractedItem {
@@ -243,15 +244,7 @@ export function InvoiceForm({
   const [shopeeImportResult, setShopeeImportResult] = useState<ShopeeOrderImport | null>(null);
   const [shopeeImportError, setShopeeImportError] = useState("");
 
-  // Sales channel options with colors
-  const salesChannelOptions = [
-    { value: "shopee", label: "Shopee", color: "bg-orange-500" },
-    { value: "lazada", label: "Lazada", color: "bg-purple-600" },
-    { value: "facebook", label: "Facebook", color: "bg-blue-500" },
-    { value: "tiktok", label: "TikTok", color: "bg-black" },
-    { value: "line", label: "Line", color: "bg-green-500" },
-    { value: "other", label: "อื่นๆ", color: "bg-gray-400" },
-  ];
+  const salesChannelOptions = SALES_CHANNEL_OPTIONS;
 
   // Check if current sales_channel is a custom value
   const isCustomSalesChannel = formData.sales_channel &&

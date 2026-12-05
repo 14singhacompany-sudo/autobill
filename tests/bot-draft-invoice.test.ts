@@ -445,7 +445,9 @@ test("structured JSON uses the same totals as the invoice form and cannot be iss
   assert.equal(result.body.totals.vat, roundMoney(totals.vatAmount));
   assert.equal(result.body.totals.total, roundMoney(totals.totalAmount));
   assert.equal(result.body.totals.customer_payment, 259);
+  assert.equal(result.body.sales_channel, "shopee");
   assert.equal(db.tables.invoices[0].status, "draft");
+  assert.equal(db.tables.invoices[0].sales_channel, "shopee");
   assert.equal(db.tables.invoices[0].terms_conditions, "261126JSON01");
 
   const issued = await createBotDraftInvoice({
@@ -475,6 +477,256 @@ test("returns 400 for an order that cannot become an invoice", async () => {
   }, deps(db));
   assert.equal(both.status, 400);
   assert.equal(db.tables.invoices.length, 0);
+});
+
+test("Shopee order text still creates a Shopee draft when sales_channel is also sent", async () => {
+  const db = createMemoryDb();
+  const result = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: { shopee_order_text: shopeeOrder, sales_channel: "facebook" },
+  }, deps(db));
+
+  assert.equal(result.status, 200);
+  assert.equal(result.body.sales_channel, "shopee");
+  assert.equal(result.body.status, "draft");
+  assert.equal(result.body.totals.subtotal, 346);
+  assert.equal(result.body.totals.vat, 22.64);
+  assert.equal(result.body.totals.total, 346);
+  assert.equal(result.body.totals.customer_payment, 259);
+  assert.equal(db.tables.invoices[0].sales_channel, "shopee");
+  assert.equal(db.tables.invoices[0].terms_conditions, "261126SAMPLE01");
+});
+
+test("facebook structured draft splits a VAT-inclusive 900 baht total into 841.12 and 58.88", async () => {
+  const body = {
+    sales_channel: "Facebook",
+    buyer: {
+      company_name: "บริษัท ธนกฤต แกรนิต จำกัด",
+      tax_id: "0835554009967",
+      branch: "สำนักงานใหญ่",
+      address: "99 หมู่ 1 ต.ตัวอย่าง อ.เมือง จ.นครราชสีมา",
+    },
+    items: [
+      { name: "ใบตัดกระเบื้อง 10 แถม 2 ใบ", qty: 1, unit: "ชุด", unit_price: 900 },
+    ],
+    payment_note: "โอนเงิน",
+    order_reference: "FB-GRANITE-900",
+  };
+  const expected = calculateInvoiceTotals({
+    items: [{ quantity: 1, unit_price: 900, price_includes_vat: true }],
+    discount1_type: "fixed",
+    discount1_value: 0,
+    discount2_type: "fixed",
+    discount2_value: 0,
+    vat_rate: 7,
+    withholding_tax_rate: 0,
+    sales_channel: "facebook",
+  });
+  assert.equal(roundMoney(expected.amountBeforeVat), 841.12);
+  assert.equal(roundMoney(expected.vatAmount), 58.88);
+  assert.equal(roundMoney(expected.totalAmount), 900);
+
+  const db = createMemoryDb();
+  const result = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body,
+  }, deps(db));
+
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, "draft");
+  assert.equal(result.body.duplicate, false);
+  assert.equal(result.body.sales_channel, "facebook");
+  assert.equal(result.body.totals.subtotal, 900);
+  assert.equal(result.body.totals.amount_before_vat, 841.12);
+  assert.equal(result.body.totals.vat, 58.88);
+  assert.equal(result.body.totals.total, 900);
+  assert.equal(result.body.totals.amount_before_vat, roundMoney(expected.amountBeforeVat));
+  assert.equal(result.body.totals.vat, roundMoney(expected.vatAmount));
+  assert.equal(result.body.totals.discounts.seller, 0);
+  assert.equal(result.body.totals.discounts.additional, 0);
+  assert.equal(result.body.totals.discounts.shopee_voucher, 0);
+  assert.equal(result.body.totals.customer_payment, 900);
+  assert.match(result.body.url, /\/invoices\/.+\/edit$/);
+
+  const invoice = db.tables.invoices[0];
+  assert.equal(invoice.status, "draft");
+  assert.equal(invoice.sales_channel, "facebook");
+  assert.equal(invoice.customer_name, "บริษัท ธนกฤต แกรนิต จำกัด");
+  assert.equal(invoice.customer_tax_id, "0835554009967");
+  assert.equal(invoice.customer_branch_code, "00000");
+  assert.equal(invoice.customer_address, "99 หมู่ 1 ต.ตัวอย่าง อ.เมือง จ.นครราชสีมา");
+  assert.equal(invoice.terms_conditions, "FB-GRANITE-900");
+  assert.equal(invoice.notes, "โอนเงิน");
+  assert.equal(invoice.vat_rate, 7);
+  assert.equal(roundMoney(invoice.amount_before_vat), 841.12);
+  assert.equal(roundMoney(invoice.vat_amount), 58.88);
+  assert.equal(roundMoney(invoice.total_amount), 900);
+  assert.equal(db.tables.invoice_items.length, 1);
+  assert.equal(db.tables.invoice_items[0].description, "ใบตัดกระเบื้อง 10 แถม 2 ใบ");
+  assert.equal(db.tables.invoice_items[0].quantity, 1);
+  assert.equal(db.tables.invoice_items[0].unit, "ชุด");
+  assert.equal(db.tables.invoice_items[0].unit_price, 900);
+  assert.equal(db.tables.invoice_items[0].price_includes_vat, true);
+  assert.equal(db.tables.customers[0].name, "บริษัท ธนกฤต แกรนิต จำกัด");
+  assert.equal(db.tables.customers[0].tax_id, "0835554009967");
+  assert.equal(db.tables.customers[0].branch_code, "00000");
+  assert.equal(db.tables.invoices.some((row) => row.status === "issued"), false);
+
+  const again = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body,
+  }, deps(db));
+  assert.equal(again.status, 200);
+  assert.equal(again.body.duplicate, true);
+  assert.equal(again.body.id, result.body.id);
+  assert.equal(again.body.sales_channel, "facebook");
+  assert.equal(again.body.totals.amount_before_vat, 841.12);
+  assert.equal(again.body.totals.vat, 58.88);
+  assert.equal(db.tables.invoices.filter((row) => row.terms_conditions === "FB-GRANITE-900").length, 1);
+});
+
+test("non-Shopee drafts accept every invoice-form channel, shipping, and VAT-base discounts", async () => {
+  for (const channel of ["lazada", "tiktok", "line", "other", "หน้าร้าน"]) {
+    const db = createMemoryDb();
+    const result = await createBotDraftInvoice({
+      authorization: `Bearer ${API_KEY}`,
+      body: {
+        sales_channel: channel,
+        customer: { name: "ลูกค้าทดสอบ", branch_code: "00000" },
+        items: [{ description: "สินค้า", quantity: 1, unit_price: 107 }],
+        order_reference: `REF-${channel}`,
+      },
+    }, deps(db));
+    assert.equal(result.status, 200, channel);
+    assert.equal(result.body.status, "draft");
+    assert.equal(result.body.sales_channel, channel);
+    assert.equal(db.tables.invoices[0].sales_channel, channel);
+    assert.equal(db.tables.invoices[0].status, "draft");
+  }
+
+  const priced = {
+    items: [
+      { quantity: 1, unit_price: 900, price_includes_vat: true },
+      { quantity: 1, unit_price: 50, price_includes_vat: true },
+    ],
+    discount1_type: "fixed",
+    discount1_value: 20,
+    discount2_type: "fixed",
+    discount2_value: 30,
+    vat_rate: 7,
+    withholding_tax_rate: 0,
+    sales_channel: "facebook",
+  };
+  const expected = calculateInvoiceTotals(priced);
+  const db = createMemoryDb();
+  const result = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: {
+      sales_channel: "facebook",
+      customer: {
+        name: "บริษัท ธนกฤต แกรนิต จำกัด",
+        tax_id: "0835554009967",
+        branch: "head office",
+      },
+      items: [{ description: "ใบตัดกระเบื้อง 10 แถม 2 ใบ", quantity: 1, unit: "ชุด", unit_price: 900 }],
+      shipping: 50,
+      discounts: { seller: 20, additional: 30 },
+      remarks: "หมายเหตุ",
+      payment_note: "เก็บเงินปลายทาง",
+      order_reference: "FB-SHIP-50",
+    },
+  }, deps(db));
+
+  assert.equal(result.status, 200);
+  assert.equal(result.body.totals.subtotal, roundMoney(expected.subtotal));
+  assert.equal(result.body.totals.amount_before_vat, roundMoney(expected.amountBeforeVat));
+  assert.equal(result.body.totals.vat, roundMoney(expected.vatAmount));
+  assert.equal(result.body.totals.total, roundMoney(expected.totalAmount));
+  assert.equal(result.body.totals.discounts.seller, 20);
+  assert.equal(result.body.totals.discounts.additional, 30);
+  assert.equal(db.tables.invoices[0].customer_branch_code, "00000");
+  assert.equal(db.tables.invoices[0].discount1_value, 20);
+  assert.equal(db.tables.invoices[0].discount2_value, 30);
+  assert.equal(db.tables.invoices[0].notes, "หมายเหตุ\nเก็บเงินปลายทาง");
+  assert.equal(db.tables.invoice_items.length, 2);
+  assert.equal(db.tables.invoice_items[1].description, "ค่าจัดส่ง");
+  assert.equal(db.tables.invoice_items[1].quantity, 1);
+  assert.equal(db.tables.invoice_items[1].unit, "ครั้ง");
+  assert.equal(db.tables.invoice_items[1].unit_price, 50);
+  assert.equal(db.tables.invoice_items[1].price_includes_vat, true);
+
+  const branchDb = createMemoryDb();
+  const branch = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: {
+      sales_channel: "lazada",
+      customer: { name: "สาขาทดสอบ", branch: 1 },
+      items: [{ name: "สินค้า", qty: 2, unit: "ชิ้น", unit_price: 100 }],
+      order_reference: "LZ-BRANCH-1",
+    },
+  }, deps(branchDb));
+  assert.equal(branch.status, 200);
+  assert.equal(branch.body.sales_channel, "lazada");
+  assert.equal(branchDb.tables.invoices[0].customer_branch_code, "00001");
+  assert.equal(branchDb.tables.invoice_items[0].description, "สินค้า");
+  assert.equal(branchDb.tables.invoice_items[0].quantity, 2);
+  assert.equal(branchDb.tables.invoice_items[0].unit, "ชิ้น");
+
+  const lineDb = createMemoryDb();
+  const numbered = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: {
+      sales_channel: "line",
+      customer: { name: "สาขาทดสอบ", branch: "สาขาที่ 1" },
+      items: [{ description: "สินค้า", quantity: 1, unit_price: 100 }],
+      shopee_order_number: "LINE-BRANCH-1",
+    },
+  }, deps(lineDb));
+  assert.equal(numbered.status, 200);
+  assert.equal(lineDb.tables.invoices[0].customer_branch_code, "00001");
+  assert.equal(lineDb.tables.invoices[0].terms_conditions, "LINE-BRANCH-1");
+  assert.equal(lineDb.tables.invoices[0].sales_channel, "line");
+});
+
+test("rejects issuing a draft and Shopee-only discounts on another channel", async () => {
+  const facebook = {
+    sales_channel: "facebook",
+    customer: { name: "บริษัท ธนกฤต แกรนิต จำกัด", tax_id: "0835554009967", branch_code: "00000" },
+    items: [{ description: "ใบตัดกระเบื้อง 10 แถม 2 ใบ", quantity: 1, unit: "ชุด", unit_price: 900 }],
+    order_reference: "FB-NO-ISSUE",
+  };
+  const issued = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: { ...facebook, status: "issued" },
+  }, deps(createMemoryDb()));
+  assert.equal(issued.status, 400);
+  assert.match(issued.body.error, /draft/i);
+
+  const voucher = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: { ...facebook, discounts: { shopee_voucher: 10 } },
+  }, deps(createMemoryDb()));
+  assert.equal(voucher.status, 400);
+  assert.match(voucher.body.error, /Shopee/);
+
+  const shopeeAdditional = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: {
+      customer: { name: "ลูกค้าทดสอบ" },
+      items: [{ description: "สินค้า", quantity: 1, unit_price: 100 }],
+      discounts: { additional: 10 },
+      shopee_order_number: "261126EXTRA",
+    },
+  }, deps(createMemoryDb()));
+  assert.equal(shopeeAdditional.status, 400);
+  assert.match(shopeeAdditional.body.error, /discounts\.seller/);
+
+  const invalidChannel = await createBotDraftInvoice({
+    authorization: `Bearer ${API_KEY}`,
+    body: { ...facebook, sales_channel: "facebook\nshop", order_reference: "FB-BAD-CHANNEL" },
+  }, deps(createMemoryDb()));
+  assert.equal(invalidChannel.status, 400);
+  assert.match(invalidChannel.body.error, /sales_channel/);
 });
 
 test("retries the day's next invoice number after a unique conflict", async () => {

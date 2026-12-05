@@ -4,7 +4,7 @@ Tax invoices, quotations, receipts, and billing invoices for Thai businesses. Th
 
 ## Bot draft invoices
 
-An external bot can create a Shopee tax-invoice **draft** without a browser:
+An external bot can create a tax-invoice **draft** without a browser. Shopee order text still works. Structured JSON can also create a draft for any sales channel the invoice form already offers (`shopee`, `lazada`, `facebook`, `tiktok`, `line`, `other`, or the form's custom label), including Facebook and MyOrder.
 
 `POST /api/invoices/drafts`
 

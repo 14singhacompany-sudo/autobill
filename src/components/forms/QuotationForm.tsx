@@ -42,6 +42,7 @@ import { useProductStore, type Product } from "@/stores/productStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSubscriptionStore } from "@/stores/subscriptionStore";
 import { useToast } from "@/hooks/use-toast";
+import { SALES_CHANNEL_OPTIONS } from "@/lib/sales-channel";
 import { formatCurrency } from "@/lib/utils";
 import { addDaysToLocalDate, differenceInLocalCalendarDays } from "@/lib/document-dates";
 import type { ExtractedItem, Customer } from "@/types/database";
@@ -236,15 +237,7 @@ export function QuotationForm({
   const [productSearch, setProductSearch] = useState("");
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
 
-  // Sales channel options with colors
-  const salesChannelOptions = [
-    { value: "shopee", label: "Shopee", color: "bg-orange-500" },
-    { value: "lazada", label: "Lazada", color: "bg-purple-600" },
-    { value: "facebook", label: "Facebook", color: "bg-blue-500" },
-    { value: "tiktok", label: "TikTok", color: "bg-black" },
-    { value: "line", label: "Line", color: "bg-green-500" },
-    { value: "other", label: "อื่นๆ", color: "bg-gray-400" },
-  ];
+  const salesChannelOptions = SALES_CHANNEL_OPTIONS;
 
   const validityDayOptions = [7, 15, 30, 45, 60];
 
